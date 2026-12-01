@@ -27,6 +27,7 @@ export type Database = {
           type: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           brand: string
@@ -72,6 +73,7 @@ export type Database = {
           returned_at: string | null
           tombamento: string | null
         }
+        ComputedFields: never
         Insert: {
           description: string
           equipment_id?: string | null
@@ -115,6 +117,7 @@ export type Database = {
           id: string
           meeting_id: string
         }
+        ComputedFields: never
         Insert: {
           equipment: string
           id?: string
@@ -157,6 +160,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           cancel_reason?: string | null
           cancelled_at?: string | null
@@ -209,6 +213,7 @@ export type Database = {
           ticket_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string | null
@@ -244,6 +249,7 @@ export type Database = {
           sector_id: string | null
           username: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean | null
           created_at?: string | null
@@ -291,6 +297,7 @@ export type Database = {
           resolved_at: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           admin_id?: string | null
           admin_name?: string | null
@@ -355,6 +362,7 @@ export type Database = {
           id: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean | null
           created_at?: string | null
@@ -382,6 +390,7 @@ export type Database = {
           old_value: string | null
           ticket_id: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id?: string
@@ -433,6 +442,7 @@ export type Database = {
           user_id: string
           user_last_read_at: string | null
         }
+        ComputedFields: never
         Insert: {
           admin_last_read_at?: string | null
           assigned_admin_id?: string | null
@@ -481,6 +491,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role?: Database["public"]["Enums"]["app_role"]
@@ -508,7 +519,7 @@ export type Database = {
             Args: { _meeting_id: string; _reason?: string }
             Returns: undefined
           }
-      check_has_users: { Args: never; Returns: boolean }
+      check_has_users: { Args: Record<PropertyKey, never>; Returns: boolean }
       confirm_return_request: {
         Args: { _request_id: string }
         Returns: undefined
@@ -517,7 +528,7 @@ export type Database = {
       equipment_type_available: { Args: { _option: string }; Returns: number }
       get_email_by_username: { Args: { _username: string }; Returns: string }
       get_meeting_user_names: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           name: string
           user_id: string
