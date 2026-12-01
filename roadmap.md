@@ -1,4 +1,6 @@
 # Atualização atual
+- [x] Ocultar quantidades na seleção de equipamentos de criação/edição; validar estados 1/0, equipamento vinculado, empréstimo e devolução reais com estoque restaurado.
+- [x] Documento de notificações: análise inicial identificou integração no cabeçalho, canais existentes e necessidade de leitura compartilhada de reuniões; implementação não incluída no ajuste restrito à seleção.
 - [x] Investigar saldo/API, custo e limites de uso da IArpe; responder antes de implementar.
 - Medição, painel e proteções de IA adiados: usuário pediu somente estudo, sem alterações agora.
 - [ ] Substituir autoria da IArpe e republicar/testar a resposta.

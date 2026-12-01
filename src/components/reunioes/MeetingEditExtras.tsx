@@ -34,7 +34,7 @@ const MeetingEditExtras = ({ linked, theme, onTheme, ramal, onRamal, added, onAd
                   onCheckedChange={c => onAdded(c ? [...added, o.id] : added.filter(i => i !== o.id))} />
                 <span className="flex-1">{o.label}</span>
                 {isLinked ? <Lock className="w-3 h-3 text-muted-foreground" aria-label="Vinculado" />
-                  : o.id !== 'link_reuniao' && <span className={qty > 0 ? 'text-xs text-muted-foreground' : 'text-xs text-destructive'}>{qty > 0 ? `${qty} disp.` : 'Indisponível'}</span>}
+                  : o.id !== 'link_reuniao' && qty < 1 && <span className="text-xs text-destructive">Indisponível</span>}
               </label>
             );
           })}

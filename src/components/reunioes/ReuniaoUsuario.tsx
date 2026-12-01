@@ -662,7 +662,7 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
               {EQUIPMENT_OPTIONS.map(eq => (
                 <div key={eq.id} className="flex items-center space-x-2">
                   <Checkbox id={eq.id} checked={selectedEquipment.includes(eq.id)} disabled={!['sem_equipamentos', 'link_reuniao'].includes(eq.id) && (available[eq.id] ?? 0) < 1 && !selectedEquipment.includes(eq.id)} onCheckedChange={() => handleEquipmentToggle(eq.id)} />
-                  <label htmlFor={eq.id} className="text-sm font-medium text-foreground cursor-pointer">{eq.label}{!['sem_equipamentos', 'link_reuniao'].includes(eq.id) && <span className="block text-xs text-muted-foreground">{(available[eq.id] ?? 0) > 0 ? `${available[eq.id]} disp.` : 'Indisponível'}</span>}</label>
+                  <label htmlFor={eq.id} className="text-sm font-medium text-foreground cursor-pointer">{eq.label}{!['sem_equipamentos', 'link_reuniao'].includes(eq.id) && (available[eq.id] ?? 0) < 1 && <span className="block text-xs text-destructive">Indisponível</span>}</label>
                 </div>
               ))}
             </div>
