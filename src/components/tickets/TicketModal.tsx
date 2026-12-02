@@ -117,7 +117,7 @@ const TicketModal = ({ ticket, user, onClose }: TicketModalProps) => {
     if (currentUser) {
       const now = new Date().toISOString();
       const updates: any = isAdmin
-        ? { admin_last_read_at: now }
+        ? { admin_last_read_at: now, is_new: false }
         : { user_last_read_at: now };
 
       if (isAdmin) {

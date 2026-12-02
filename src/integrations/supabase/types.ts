@@ -14,6 +14,49 @@ export type Database = {
   }
   public: {
     Tables: {
+      admin_request_notifications: {
+        Row: {
+          created_at: string
+          end_time: string | null
+          id: string
+          kind: string
+          location: string | null
+          meeting_date: string | null
+          read_at: string | null
+          request_id: string
+          requester_name: string
+          start_time: string | null
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          end_time?: string | null
+          id?: string
+          kind: string
+          location?: string | null
+          meeting_date?: string | null
+          read_at?: string | null
+          request_id: string
+          requester_name: string
+          start_time?: string | null
+          title: string
+        }
+        Update: {
+          created_at?: string
+          end_time?: string | null
+          id?: string
+          kind?: string
+          location?: string | null
+          meeting_date?: string | null
+          read_at?: string | null
+          request_id?: string
+          requester_name?: string
+          start_time?: string | null
+          title?: string
+        }
+        Relationships: []
+      }
       equipment_inventory: {
         Row: {
           active: boolean
@@ -542,6 +585,10 @@ export type Database = {
       loan_equipment: {
         Args: { _equipment_id: string; _meeting_id: string; _quantity: number }
         Returns: string
+      }
+      mark_admin_request_read: {
+        Args: { _kind: string; _request_id: string }
+        Returns: undefined
       }
       refresh_equipment_status: {
         Args: { _equipment_id: string }

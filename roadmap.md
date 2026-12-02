@@ -1,4 +1,7 @@
 # Atualização atual
+- [ ] Implementar avisos administrativos persistentes de novos chamados e reuniões com leitura compartilhada e Realtime privado.
+- [ ] Integrar sons distintos, controles de áudio/permissão, avisos nativos em segundo plano e indicadores de aba.
+- [ ] Testar criação, leitura entre administradores, isolamento de usuários, reconexão e telas; conferir compilação.
 - [x] Ocultar quantidades na seleção de equipamentos de criação/edição; validar estados 1/0, equipamento vinculado, empréstimo e devolução reais com estoque restaurado.
 - [x] Documento de notificações: análise inicial identificou integração no cabeçalho, canais existentes e necessidade de leitura compartilhada de reuniões; implementação não incluída no ajuste restrito à seleção.
 - [x] Investigar saldo/API, custo e limites de uso da IArpe; responder antes de implementar.

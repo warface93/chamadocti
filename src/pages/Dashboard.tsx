@@ -1,7 +1,7 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useData } from '@/contexts/DataContext';
 import { useAuth } from '@/contexts/AuthContext';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import StatusCard from '@/components/tickets/StatusCard';
 import TicketCard from '@/components/tickets/TicketCard';
 import TicketModal from '@/components/tickets/TicketModal';
@@ -38,6 +38,18 @@ const Dashboard = () => {
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    const id = searchParams.get('chamado');
+    const found = tickets.find(t => t.id === id);
+    if (!found) return;
+    setSelectedTicket(found);
+    const next = new URLSearchParams(searchParams);
+    next.delete('chamado');
+    setSearchParams(next, { replace: true });
+  }, [isAdmin, tickets, searchParams, setSearchParams]);
 
   const getUserById = (id: string) => users.find(u => u.id === id);
 

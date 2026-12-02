@@ -350,7 +350,11 @@ const ReuniaoAdmin = () => {
     fetchMeetings();
   };
 
-  const openDetail = (meeting: MeetingWithDetails) => { setSelectedMeeting(meeting); setDialogOpen(true); };
+  const openDetail = (meeting: MeetingWithDetails) => {
+    setSelectedMeeting(meeting); setDialogOpen(true);
+    void supabase.rpc('mark_admin_request_read', { _kind: 'meeting', _request_id: meeting.id })
+      .then(({ error }) => { if (error) toast({ title: 'Não foi possível marcar o aviso como lido', variant: 'destructive' }); });
+  };
   const pendingByMeeting = (id: string) => pendingReturns.filter(r => r.meeting_id === id);
 
   // Bell notifications link here with ?reuniao=<id>
@@ -362,6 +366,7 @@ const ReuniaoAdmin = () => {
   }, [searchParams, meetings]);
 
   const openEditDialog = (meeting: MeetingWithDetails) => {
+    void supabase.rpc('mark_admin_request_read', { _kind: 'meeting', _request_id: meeting.id });
     setEditingMeeting(meeting);
     setEditDate(new Date(meeting.meeting_date + 'T00:00:00'));
     setEditStartTime(meeting.start_time); setEditEndTime(meeting.end_time); setEditLocation(meeting.location);
