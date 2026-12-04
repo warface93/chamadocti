@@ -1,3 +1,8 @@
+# Seleção de quantidades de equipamentos
+- [ ] Analisar reservas, disponibilidade e empréstimos atuais; adicionar dropdowns de quantidade na criação e edição sem campos numéricos manuais.
+- [ ] Persistir quantidades solicitadas e validar estoque atomicamente no banco, inclusive em solicitações simultâneas, sem alterar empréstimos/devoluções.
+- [ ] Testar limites, estoque zerado, concorrência, edição, empréstimo/devolução, responsividade e compilação.
+
 # Atualização atual
 - [ ] Implementar avisos administrativos persistentes de novos chamados e reuniões com leitura compartilhada e Realtime privado.
 - [ ] Integrar sons distintos, controles de áudio/permissão, avisos nativos em segundo plano e indicadores de aba.

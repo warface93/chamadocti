@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAdminRequestNotifications } from '@/hooks/useAdminRequestNotifications';
 import { AdminRequestNotification } from '@/lib/adminNotifications';
 
@@ -37,8 +37,6 @@ describe('integração dos avisos administrativos', () => {
     vi.clearAllMocks(); localStorage.clear(); mocks.rows = []; mocks.auth.isAdmin = true;
     mocks.query.mockImplementation(async () => ({ data: [...mocks.rows], error: null }));
   });
-  afterEach(() => { vi.restoreAllMocks(); });
-
   it('usuário comum não consulta nem assina avisos administrativos', async () => {
     mocks.auth.isAdmin = false;
     const { result, unmount } = renderHook(useAdminRequestNotifications);

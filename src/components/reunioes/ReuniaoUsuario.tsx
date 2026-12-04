@@ -19,11 +19,11 @@ import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { ADMIN_TIME_SLOTS, USER_TIME_SLOTS, canScheduleHours, isPastTime, needsExceptionalJustification, violatesMinAdvance, MIN_ADVANCE_MESSAGE } from '@/lib/meetingTime';
 
-import { EQUIPMENT_OPTIONS, toggleEquipment, locationDescription } from '@/lib/meetingOptions';
+import { EQUIPMENT_OPTIONS, toggleEquipment, locationDescription, mergeEditEquipment, buildEquipmentRequests, hasValidEquipmentQuantities, isPhysicalEquipment, syncEquipmentQuantities, equipmentRequestLabel, EquipmentQuantities } from '@/lib/meetingOptions';
 import { useEquipmentAvailability } from '@/hooks/useEquipmentAvailability';
 import MeetingLoans from './MeetingLoans';
 import MeetingEditExtras from './MeetingEditExtras';
-import { mergeEditEquipment } from '@/lib/meetingOptions';
+import EquipmentQuantitySelect from './EquipmentQuantitySelect';
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel } from '@/components/ui/alert-dialog';
 
 const LOCATIONS = ['3° Andar', '2° Andar', 'Auditório', 'Outro Local'];
@@ -62,6 +62,7 @@ interface UserMeeting {
   created_at: string;
   user_id: string;
   equipment: string[];
+  equipmentQuantities: EquipmentQuantities;
   user_name?: string;
   theme?: string | null;
   cancelled_at?: string | null;
@@ -100,6 +101,7 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
   const [editTheme, setEditTheme] = useState('');
   const [editRamal, setEditRamal] = useState('');
   const [editAdded, setEditAdded] = useState<string[]>([]);
+  const [editQuantities, setEditQuantities] = useState<EquipmentQuantities>({});
   const { toast } = useToast();
   const [date, setDate] = useState<Date>();
   const [startTime, setStartTime] = useState('');
@@ -107,6 +109,7 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
   const [location, setLocation] = useState('');
   const [theme, setTheme] = useState('');
   const [selectedEquipment, setSelectedEquipment] = useState<string[]>([]);
+  const [equipmentQuantities, setEquipmentQuantities] = useState<EquipmentQuantities>({});
   const [otherDescription, setOtherDescription] = useState('');
   const [ramal, setRamal] = useState('');
   const [linkPlatform, setLinkPlatform] = useState('');
@@ -172,19 +175,22 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
       const fixedMeetings = meetings.filter(m => FIXED_LOCATIONS.includes(m.location));
       const [namesRes, eqRes] = await Promise.all([
         supabase.rpc('get_meeting_user_names'),
-        supabase.from('meeting_equipment').select('meeting_id, equipment'),
+        supabase.from('meeting_equipment').select('meeting_id, equipment, quantity'),
       ]);
       const profileMap = new Map((namesRes.data || []).map((p: any) => [p.user_id, p.name]));
       const eqMap = new Map<string, string[]>();
+      const quantityMap = new Map<string, EquipmentQuantities>();
       (eqRes.data || []).forEach(e => {
         const arr = eqMap.get(e.meeting_id) || [];
         arr.push(e.equipment);
         eqMap.set(e.meeting_id, arr);
+        quantityMap.set(e.meeting_id, { ...quantityMap.get(e.meeting_id), [e.equipment]: e.quantity });
       });
 
       const enriched: UserMeeting[] = fixedMeetings.map(m => ({
         ...m,
         equipment: eqMap.get(m.id) || [],
+        equipmentQuantities: quantityMap.get(m.id) || {},
         user_name: profileMap.get(m.user_id) || 'Desconhecido',
         theme: (m as any).theme || null,
       }));
@@ -209,17 +215,20 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
       .order('created_at', { ascending: false });
 
     if (meetings) {
-      const { data: eqData } = await supabase.from('meeting_equipment').select('meeting_id, equipment');
+      const { data: eqData } = await supabase.from('meeting_equipment').select('meeting_id, equipment, quantity');
       const eqMap = new Map<string, string[]>();
+      const quantityMap = new Map<string, EquipmentQuantities>();
       (eqData || []).forEach(e => {
         const arr = eqMap.get(e.meeting_id) || [];
         arr.push(e.equipment);
         eqMap.set(e.meeting_id, arr);
+        quantityMap.set(e.meeting_id, { ...quantityMap.get(e.meeting_id), [e.equipment]: e.quantity });
       });
 
       const enriched: UserMeeting[] = meetings.map(m => ({
         ...m,
         equipment: eqMap.get(m.id) || [],
+        equipmentQuantities: quantityMap.get(m.id) || {},
         theme: (m as any).theme || null,
       }));
       
@@ -260,7 +269,9 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
   };
 
   const handleEquipmentToggle = (equipmentId: string) => {
-    setSelectedEquipment(prev => toggleEquipment(prev, equipmentId));
+    const next = toggleEquipment(selectedEquipment, equipmentId);
+    setSelectedEquipment(next);
+    setEquipmentQuantities(previous => syncEquipmentQuantities(next, previous));
     if (equipmentId === 'sem_equipamentos') {
       setLinkPlatform(''); setLinkCreator('');
     }
@@ -355,18 +366,25 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
       return;
     }
 
+    const equipmentRequests = buildEquipmentRequests(selectedEquipment, equipmentQuantities);
+    if (!hasValidEquipmentQuantities(selectedEquipment, equipmentQuantities, available)) {
+      toast({ title: 'Revise as quantidades: o estoque disponível foi atualizado.', variant: 'destructive' });
+      void refreshAvailability();
+      return;
+    }
+
     if (location === 'Outro Local' && !locationDescription(location, otherDescription)) {
       toast({ title: 'Descreva o local da reunião.', variant: 'destructive' }); return;
     }
     setLoading(true);
     try {
-      const availability = await Promise.all(selectedEquipment.filter(id => !['sem_equipamentos', 'link_reuniao'].includes(id)).map(async id => {
-        const { data, error } = await supabase.rpc('equipment_type_available', { _option: id });
+      const availability = await Promise.all(equipmentRequests.filter(item => isPhysicalEquipment(item.equipment)).map(async item => {
+        const { data, error } = await supabase.rpc('equipment_type_available', { _option: item.equipment });
         if (error) throw error;
-        return { id, quantity: Number(data) || 0 };
+        return { ...item, available: Number(data) || 0 };
       }));
-      if (availability.some(item => item.quantity < 1)) {
-        toast({ title: 'Equipamento indisponível no estoque. Atualize sua seleção.', variant: 'destructive' });
+      if (availability.some(item => item.available < item.quantity)) {
+        toast({ title: 'A quantidade solicitada não está mais disponível. Revise sua seleção.', variant: 'destructive' });
         void refreshAvailability();
         return;
       }
@@ -386,9 +404,8 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
 
       if (error) throw error;
 
-      const equipmentToSave = selectedEquipment.filter(e => e !== 'sem_equipamentos');
-      if (equipmentToSave.length > 0) {
-        const { error: equipmentError } = await supabase.rpc('add_meeting_equipment', { _meeting_id: meeting.id, _items: equipmentToSave });
+      if (equipmentRequests.length > 0) {
+        const { error: equipmentError } = await supabase.rpc('add_meeting_equipment_quantities', { _meeting_id: meeting.id, _items: equipmentRequests });
         if (equipmentError) {
           toast({ title: 'Reunião criada, mas os equipamentos não foram vinculados. Abra Editar Reunião para acrescentá-los.', variant: 'destructive' });
           fetchMyMeetings();
@@ -398,7 +415,7 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
 
       toast({ title: 'Solicitação enviada com sucesso!' });
       setDate(undefined); setStartTime(''); setEndTime(''); setCustomStartTime(''); setCustomEndTime('');
-      setLocation(''); setSelectedEquipment([]); setOtherDescription(''); setRamal('');
+      setLocation(''); setSelectedEquipment([]); setEquipmentQuantities({}); setOtherDescription(''); setRamal('');
       setLinkPlatform(''); setLinkCreator(''); setTheme(''); setJustification('');
       fetchExistingMeetings(); fetchMyMeetings(); fetchAllActiveMeetings();
     } catch (err: any) {
@@ -447,7 +464,7 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
     setEditLocation(meeting.location);
     setEditOtherDescription(meeting.other_description || "");
     setEditJustification((meeting as any).off_hours_justification || '');
-    setEditTheme(meeting.theme || ''); setEditRamal(meeting.ramal || ''); setEditAdded([]);
+    setEditTheme(meeting.theme || ''); setEditRamal(meeting.ramal || ''); setEditAdded([]); setEditQuantities({});
     setEditDialogOpen(true);
   };
 
@@ -509,13 +526,19 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
       }
     }
 
+    const newItems = mergeEditEquipment(editingMeeting.equipment, editAdded);
+    const newEquipmentRequests = buildEquipmentRequests(newItems, editQuantities);
+    if (newItems.length && !hasValidEquipmentQuantities(newItems, editQuantities, available)) {
+      toast({ title: 'Revise as quantidades dos novos equipamentos.', variant: 'destructive' });
+      void refreshAvailability();
+      return;
+    }
     const { error } = await supabase
       .from('meetings')
       .update({ meeting_date: format(editDate, 'yyyy-MM-dd'), start_time: editStartTime, end_time: editEndTime, location: editLocation, theme: editTheme.trim() || null, ramal: editRamal.trim() || null, other_description: locationDescription(editLocation, editOtherDescription), off_hours_justification: isAdmin ? editJustification.trim() || null : null } as any)
       .eq('id', editingMeeting.id);
-    const newItems = mergeEditEquipment(editingMeeting.equipment, editAdded);
-    if (!error && newItems.length) {
-      const { error: eqError } = await supabase.rpc('add_meeting_equipment', { _meeting_id: editingMeeting.id, _items: newItems });
+    if (!error && newEquipmentRequests.length) {
+      const { error: eqError } = await supabase.rpc('add_meeting_equipment_quantities', { _meeting_id: editingMeeting.id, _items: newEquipmentRequests });
       if (eqError) { toast({ title: 'Dados salvos, mas o equipamento não pôde ser acrescentado', description: eqError.message, variant: 'destructive' }); fetchExistingMeetings(); fetchMyMeetings(); fetchAllActiveMeetings(); return; }
     }
 
@@ -527,9 +550,6 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
       fetchExistingMeetings(); fetchMyMeetings(); fetchAllActiveMeetings();
     }
   };
-
-  const getEquipmentLabel = (id: string) =>
-    EQUIPMENT_OPTIONS.find(e => e.id === id)?.label || LINK_PLATFORMS.find(p => p.id === id)?.label || id;
 
   const effectiveStartForDisplay = getEffectiveTime(startTime, customStartTime);
   const effectiveEndForDisplay = getEffectiveTime(endTime, customEndTime);
@@ -658,13 +678,24 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
               <Monitor className="w-4 h-4 text-primary" />
               Escolher Equipamento
             </Label>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-              {EQUIPMENT_OPTIONS.map(eq => (
-                <div key={eq.id} className="flex items-center space-x-2">
-                  <Checkbox id={eq.id} checked={selectedEquipment.includes(eq.id)} disabled={!['sem_equipamentos', 'link_reuniao'].includes(eq.id) && (available[eq.id] ?? 0) < 1 && !selectedEquipment.includes(eq.id)} onCheckedChange={() => handleEquipmentToggle(eq.id)} />
-                  <label htmlFor={eq.id} className="text-sm font-medium text-foreground cursor-pointer">{eq.label}{!['sem_equipamentos', 'link_reuniao'].includes(eq.id) && (available[eq.id] ?? 0) < 1 && <span className="block text-xs text-destructive">Indisponível</span>}</label>
-                </div>
-              ))}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {EQUIPMENT_OPTIONS.map(eq => {
+                const selected = selectedEquipment.includes(eq.id);
+                const stock = available[eq.id] ?? 0;
+                return (
+                  <div key={eq.id} className="rounded-md border border-border p-3">
+                    <div className="flex items-center gap-2">
+                      <Checkbox id={eq.id} checked={selected} disabled={isPhysicalEquipment(eq.id) && stock < 1 && !selected} onCheckedChange={() => handleEquipmentToggle(eq.id)} />
+                      <Label htmlFor={eq.id} className="flex-1 text-sm font-medium text-foreground cursor-pointer">{eq.label}</Label>
+                      {isPhysicalEquipment(eq.id) && stock < 1 && <span className="text-xs text-destructive">Indisponível</span>}
+                    </div>
+                    {selected && isPhysicalEquipment(eq.id) && (
+                      <EquipmentQuantitySelect equipmentId={eq.id} label={eq.label} value={equipmentQuantities[eq.id] ?? 1} maximum={stock}
+                        onChange={quantity => setEquipmentQuantities(previous => ({ ...previous, [eq.id]: quantity }))} />
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
             {selectedEquipment.includes('link_reuniao') && (
@@ -722,7 +753,7 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
                       {m.ramal && <p className="text-xs text-muted-foreground flex items-center gap-1"><Phone className="w-3 h-3" /> Ramal: {m.ramal}</p>}
                       {m.status === 'cancelada' && m.cancelled_at && <p className="text-xs text-muted-foreground">Cancelada em {new Date(m.cancelled_at).toLocaleString('pt-BR')} por {m.cancelled_by_name}</p>}
                       <div className="flex flex-wrap gap-1">
-                        {m.equipment.map(eq => <Badge key={eq} variant="outline" className="text-xs">{getEquipmentLabel(eq)}</Badge>)}
+                        {m.equipment.map(eq => <Badge key={eq} variant="outline" className="text-xs">{equipmentRequestLabel(eq, m.equipmentQuantities[eq] ?? 1)}</Badge>)}
                       </div>
                       {m.link_platform && (
                         <p className="text-xs text-muted-foreground">
@@ -775,7 +806,7 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
                     <span className="flex items-center gap-1"><MapPin className="w-3 h-3" /> {m.location}</span>
                   </div>
                   <div className="flex flex-wrap gap-1">
-                    {m.equipment.map(eq => <Badge key={eq} variant="outline" className="text-xs">{getEquipmentLabel(eq)}</Badge>)}
+                    {m.equipment.map(eq => <Badge key={eq} variant="outline" className="text-xs">{equipmentRequestLabel(eq, m.equipmentQuantities[eq] ?? 1)}</Badge>)}
                   </div>
                 </CardContent>
               </Card>
@@ -826,7 +857,7 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
                       </div>
                       {m.status === 'cancelada' && m.cancelled_at && <p className="text-xs text-muted-foreground">Cancelada em {new Date(m.cancelled_at).toLocaleString('pt-BR')} por {m.cancelled_by_name}</p>}
                       <div className="flex flex-wrap gap-1">
-                        {m.equipment.map(eq => <Badge key={eq} variant="outline" className="text-xs">{getEquipmentLabel(eq)}</Badge>)}
+                        {m.equipment.map(eq => <Badge key={eq} variant="outline" className="text-xs">{equipmentRequestLabel(eq, m.equipmentQuantities[eq] ?? 1)}</Badge>)}
                       </div>
                     </CardContent>
                   </Card>
@@ -874,7 +905,7 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
                     {m.user_name && <p className="text-xs text-muted-foreground flex items-center gap-1"><User className="w-3 h-3" /> Solicitante: <span className="text-foreground font-medium">{m.user_name}</span></p>}
                     {m.ramal && <p className="text-xs text-muted-foreground flex items-center gap-1"><Phone className="w-3 h-3" /> Ramal: <span className="text-foreground font-medium">{m.ramal}</span></p>}
                     <div className="flex flex-wrap gap-1">
-                      {m.equipment.map(eq => <Badge key={eq} variant="outline" className="text-xs">{getEquipmentLabel(eq)}</Badge>)}
+                      {m.equipment.map(eq => <Badge key={eq} variant="outline" className="text-xs">{equipmentRequestLabel(eq, m.equipmentQuantities[eq] ?? 1)}</Badge>)}
                     </div>
                   </CardContent>
                 </Card>
@@ -895,7 +926,7 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
             <p>Local: {detailMeeting.location}</p>
             {detailMeeting.other_description && <p className="whitespace-pre-wrap break-words">Descreva o local da reunião: {detailMeeting.other_description}</p>}
             <p>Ramal: {detailMeeting.ramal}</p>
-            <p>Equipamentos: {detailMeeting.equipment.map(getEquipmentLabel).join(', ') || 'Sem Equipamentos'}</p>
+            <p>Equipamentos: {detailMeeting.equipment.map(eq => equipmentRequestLabel(eq, detailMeeting.equipmentQuantities[eq] ?? 1)).join(', ') || 'Sem Equipamentos'}</p>
             {detailMeeting.cancelled_at && <p>Cancelada em {new Date(detailMeeting.cancelled_at).toLocaleString('pt-BR')} por {detailMeeting.cancelled_by_name}</p>}
             {(detailMeeting as any).cancel_reason && <p className="whitespace-pre-wrap break-words">Motivo do cancelamento: {(detailMeeting as any).cancel_reason}</p>}
             {detailMeeting.user_id === user?.id && <MeetingLoans meetingId={detailMeeting.id} mode="user" />}
@@ -997,7 +1028,7 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
                 <Textarea id="edit-justification" required value={editJustification} onChange={e => setEditJustification(e.target.value)} placeholder="Ex: Solicitação extraordinária da Diretoria, com necessidade de realização imediata." />
               </div>
             )}
-            {editingMeeting && <MeetingEditExtras linked={editingMeeting.equipment} theme={editTheme} onTheme={setEditTheme} ramal={editRamal} onRamal={setEditRamal} added={editAdded} onAdded={setEditAdded} />}
+            {editingMeeting && <MeetingEditExtras linked={editingMeeting.equipment} theme={editTheme} onTheme={setEditTheme} ramal={editRamal} onRamal={setEditRamal} added={editAdded} onAdded={setEditAdded} quantities={editQuantities} onQuantities={setEditQuantities} />}
             <Button onClick={handleEditSave} className="w-full">Salvar Alterações</Button>
           </div>
         </DialogContent>

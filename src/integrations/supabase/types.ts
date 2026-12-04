@@ -157,19 +157,25 @@ export type Database = {
       meeting_equipment: {
         Row: {
           equipment: string
+          fulfilled_quantity: number
           id: string
           meeting_id: string
+          quantity: number
         }
         ComputedFields: never
         Insert: {
           equipment: string
+          fulfilled_quantity?: number
           id?: string
           meeting_id: string
+          quantity?: number
         }
         Update: {
           equipment?: string
+          fulfilled_quantity?: number
           id?: string
           meeting_id?: string
+          quantity?: number
         }
         Relationships: [
           {
@@ -554,6 +560,10 @@ export type Database = {
     Functions: {
       add_meeting_equipment: {
         Args: { _items: string[]; _meeting_id: string }
+        Returns: undefined
+      }
+      add_meeting_equipment_quantities: {
+        Args: { _items: Json; _meeting_id: string }
         Returns: undefined
       }
       cancel_meeting:

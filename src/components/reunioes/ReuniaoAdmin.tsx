@@ -22,7 +22,8 @@ import MeetingLoans from './MeetingLoans';
 import { usePendingReturns } from '@/hooks/usePendingReturns';
 import { useSearchParams } from 'react-router-dom';
 import MeetingEditExtras from './MeetingEditExtras';
-import { mergeEditEquipment, EQUIPMENT_OPTIONS } from '@/lib/meetingOptions';
+import { mergeEditEquipment, buildEquipmentRequests, hasValidEquipmentQuantities, equipmentRequestLabel, EquipmentQuantities } from '@/lib/meetingOptions';
+import { useEquipmentAvailability } from '@/hooks/useEquipmentAvailability';
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel } from '@/components/ui/alert-dialog';
 import { locationDescription } from '@/lib/meetingOptions';
 import { ADMIN_TIME_SLOTS, canScheduleHours, violatesMinAdvance, isPastTime, needsExceptionalJustification } from '@/lib/meetingTime';
@@ -42,6 +43,7 @@ interface MeetingWithDetails {
   created_at: string;
   user_name: string;
   equipment: string[];
+  equipmentQuantities: EquipmentQuantities;
   admin_items: AdminItem[];
   theme?: string | null;
   off_hours_justification?: string | null;
@@ -70,8 +72,6 @@ interface InventoryEquipment {
   total_quantity: number;
 }
 
-const EQUIPMENT_LABELS: Record<string, string> = Object.fromEntries(EQUIPMENT_OPTIONS.map(o => [o.id, o.label]));
-
 const LOCATIONS = ['3° Andar', '2° Andar', 'Auditório', 'Outro Local'];
 
 const ADMIN_ITEMS_PER_PAGE = 12;
@@ -99,6 +99,7 @@ const MeetingCardSkeleton = () => (
 
 const ReuniaoAdmin = () => {
   const { user } = useAuth();
+  const { available, refresh: refreshAvailability } = useEquipmentAvailability();
   const { toast } = useToast();
   const [meetings, setMeetings] = useState<MeetingWithDetails[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -134,6 +135,7 @@ const ReuniaoAdmin = () => {
   const [editTheme, setEditTheme] = useState('');
   const [editRamal, setEditRamal] = useState('');
   const [editAdded, setEditAdded] = useState<string[]>([]);
+  const [editQuantities, setEditQuantities] = useState<EquipmentQuantities>({});
   const [cancelTarget, setCancelTarget] = useState<MeetingWithDetails | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelling, setCancelling] = useState(false);
@@ -184,17 +186,19 @@ const ReuniaoAdmin = () => {
       const [meetingsRes, profilesRes, equipmentRes, adminItemsRes] = await Promise.all([
         supabase.from('meetings').select('*').order('created_at', { ascending: false }),
         supabase.from('profiles').select('id, name'),
-        supabase.from('meeting_equipment').select('meeting_id, equipment'),
+        supabase.from('meeting_equipment').select('meeting_id, equipment, quantity'),
         supabase.from('meeting_admin_items').select('*'),
       ]);
       if (!meetingsRes.data) return;
 
       const profileMap = new Map((profilesRes.data || []).map(p => [p.id, p.name]));
       const equipmentMap = new Map<string, string[]>();
+      const quantityMap = new Map<string, EquipmentQuantities>();
       (equipmentRes.data || []).forEach(e => {
         const arr = equipmentMap.get(e.meeting_id) || [];
         arr.push(e.equipment);
         equipmentMap.set(e.meeting_id, arr);
+        quantityMap.set(e.meeting_id, { ...quantityMap.get(e.meeting_id), [e.equipment]: e.quantity });
       });
       const adminItemsMap = new Map<string, AdminItem[]>();
       (adminItemsRes.data || []).forEach((item: AdminItem) => {
@@ -207,6 +211,7 @@ const ReuniaoAdmin = () => {
         ...m,
         user_name: profileMap.get(m.user_id) || 'Desconhecido',
         equipment: equipmentMap.get(m.id) || [],
+        equipmentQuantities: quantityMap.get(m.id) || {},
         admin_items: adminItemsMap.get(m.id) || [],
         theme: (m as any).theme || null,
       }));
@@ -372,7 +377,7 @@ const ReuniaoAdmin = () => {
     setEditStartTime(meeting.start_time); setEditEndTime(meeting.end_time); setEditLocation(meeting.location);
     setEditJustification(meeting.off_hours_justification || '');
     setEditOtherDescription(meeting.other_description || '');
-    setEditTheme(meeting.theme || ''); setEditRamal(meeting.ramal || ''); setEditAdded([]);
+    setEditTheme(meeting.theme || ''); setEditRamal(meeting.ramal || ''); setEditAdded([]); setEditQuantities({});
     setEditDialogOpen(true);
   };
 
@@ -401,10 +406,16 @@ const ReuniaoAdmin = () => {
         ((editStartTime >= m.start_time && editStartTime < m.end_time) || (editEndTime > m.start_time && editEndTime <= m.end_time) || (editStartTime <= m.start_time && editEndTime >= m.end_time)));
       if (conflict) { toast({ title: 'Horário/local indisponível', variant: 'destructive' }); return; }
     }
-    const { error } = await supabase.from('meetings').update({ meeting_date: dateStr, start_time: editStartTime, end_time: editEndTime, location: editLocation, theme: editTheme.trim() || null, ramal: editRamal.trim() || null, other_description: locationDescription(editLocation, editOtherDescription), off_hours_justification: editJustification.trim() || null }).eq('id', editingMeeting.id);
     const newItems = mergeEditEquipment(editingMeeting.equipment, editAdded);
-    if (!error && newItems.length) {
-      const { error: eqError } = await supabase.rpc('add_meeting_equipment', { _meeting_id: editingMeeting.id, _items: newItems });
+    const newEquipmentRequests = buildEquipmentRequests(newItems, editQuantities);
+    if (newItems.length && !hasValidEquipmentQuantities(newItems, editQuantities, available)) {
+      toast({ title: 'Revise as quantidades dos novos equipamentos.', variant: 'destructive' });
+      void refreshAvailability();
+      return;
+    }
+    const { error } = await supabase.from('meetings').update({ meeting_date: dateStr, start_time: editStartTime, end_time: editEndTime, location: editLocation, theme: editTheme.trim() || null, ramal: editRamal.trim() || null, other_description: locationDescription(editLocation, editOtherDescription), off_hours_justification: editJustification.trim() || null }).eq('id', editingMeeting.id);
+    if (!error && newEquipmentRequests.length) {
+      const { error: eqError } = await supabase.rpc('add_meeting_equipment_quantities', { _meeting_id: editingMeeting.id, _items: newEquipmentRequests });
       if (eqError) { toast({ title: 'Dados salvos, mas o equipamento não pôde ser acrescentado', description: eqError.message, variant: 'destructive' }); fetchMeetings(); return; }
     }
     if (error) { toast({ title: 'Erro ao editar reunião', description: error.message, variant: 'destructive' }); }
@@ -499,7 +510,7 @@ const ReuniaoAdmin = () => {
                     <div className="flex items-center gap-1 text-sm text-muted-foreground"><User className="w-3 h-3" /><span>{m.user_name}</span></div>
                     {m.ramal && <p className="text-xs text-muted-foreground flex items-center gap-1"><Phone className="w-3 h-3" /> Ramal: {m.ramal}</p>}
                     <div className="flex flex-wrap gap-1">
-                      {m.equipment.map(eq => <Badge key={eq} variant="outline" className="text-xs">{EQUIPMENT_LABELS[eq] || eq}</Badge>)}
+                      {m.equipment.map(eq => <Badge key={eq} variant="outline" className="text-xs">{equipmentRequestLabel(eq, m.equipmentQuantities[eq] ?? 1)}</Badge>)}
                     </div>
                     {(m.status === 'em_uso' || m.status === 'finalizado') && (
                       <div className="flex gap-2 pt-2 border-t border-border" onClick={e => e.stopPropagation()}>
@@ -563,7 +574,7 @@ const ReuniaoAdmin = () => {
               <div>
                 <span className="text-sm text-muted-foreground">Equipamentos solicitados:</span>
                 <div className="flex flex-wrap gap-1 mt-1">
-                  {selectedMeeting.equipment.map(eq => <Badge key={eq} variant="outline">{EQUIPMENT_LABELS[eq] || eq}</Badge>)}
+                  {selectedMeeting.equipment.map(eq => <Badge key={eq} variant="outline">{equipmentRequestLabel(eq, selectedMeeting.equipmentQuantities[eq] ?? 1)}</Badge>)
                 </div>
                 {selectedMeeting.other_description && (
                   <div className="mt-2">
@@ -693,7 +704,7 @@ const ReuniaoAdmin = () => {
             </div>
             {editLocation === 'Outro Local' && <div className="space-y-2"><Label htmlFor="admin-edit-other-location">Descreva o local da reunião <span className="text-destructive">*</span></Label><Textarea id="admin-edit-other-location" required value={editOtherDescription} onChange={e => setEditOtherDescription(e.target.value)} placeholder="Informe o endereço ou descreva onde a reunião será realizada..." /></div>}
             {needsExceptionalJustification(editStartTime, editEndTime, editDate) && <div className="space-y-2"><Label htmlFor="edit-justification">Justificativa para agendamento excepcional <span className="text-destructive">*</span></Label><Textarea id="edit-justification" required value={editJustification} onChange={e => setEditJustification(e.target.value)} placeholder="Ex: Solicitação extraordinária da Diretoria, com necessidade de realização imediata." /></div>}
-            {editingMeeting && <MeetingEditExtras linked={editingMeeting.equipment} theme={editTheme} onTheme={setEditTheme} ramal={editRamal} onRamal={setEditRamal} added={editAdded} onAdded={setEditAdded} />}
+            {editingMeeting && <MeetingEditExtras linked={editingMeeting.equipment} theme={editTheme} onTheme={setEditTheme} ramal={editRamal} onRamal={setEditRamal} added={editAdded} onAdded={setEditAdded} quantities={editQuantities} onQuantities={setEditQuantities} />}
             <Button onClick={handleEditSave} className="w-full">Salvar Alterações</Button>
           </div>
         </DialogContent>
