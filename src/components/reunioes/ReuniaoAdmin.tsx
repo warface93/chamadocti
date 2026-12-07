@@ -574,7 +574,7 @@ const ReuniaoAdmin = () => {
               <div>
                 <span className="text-sm text-muted-foreground">Equipamentos solicitados:</span>
                 <div className="flex flex-wrap gap-1 mt-1">
-                  {selectedMeeting.equipment.map(eq => <Badge key={eq} variant="outline">{equipmentRequestLabel(eq, selectedMeeting.equipmentQuantities[eq] ?? 1)}</Badge>)
+                  {selectedMeeting.equipment.map(eq => <Badge key={eq} variant="outline">{equipmentRequestLabel(eq, selectedMeeting.equipmentQuantities[eq] ?? 1)}</Badge>)}
                 </div>
                 {selectedMeeting.other_description && (
                   <div className="mt-2">
