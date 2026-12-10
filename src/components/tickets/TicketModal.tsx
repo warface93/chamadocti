@@ -18,6 +18,7 @@ import { markTicketSeen } from '@/hooks/useTicketUnread';
 import { Input } from '@/components/ui/input';
 import { diffTicket, TICKET_CATEGORY_OPTIONS, categoryLabel } from '@/lib/ticketHistory';
 import { Pencil, History } from 'lucide-react';
+import RecordCode from '@/components/RecordCode';
 
 interface TicketModalProps {
   ticket: Ticket;

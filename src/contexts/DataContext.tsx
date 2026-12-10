@@ -16,8 +16,8 @@ interface DataContextType {
   addSector: (sector: Omit<Sector, 'id' | 'created_at'>) => Promise<void>;
   updateSector: (id: string, sector: Partial<Sector>) => Promise<void>;
   deleteSector: (id: string) => Promise<void>;
-  addTicket: (ticket: Omit<Ticket, 'id' | 'created_at' | 'updated_at'>) => Promise<void>;
-  updateTicket: (id: string, ticket: Partial<Ticket>) => Promise<void>;
+  addTicket: (ticket: Omit<Ticket, 'id' | 'code' | 'created_at' | 'updated_at'>) => Promise<void>;
+  updateTicket: (id: string, ticket: Partial<Omit<Ticket, 'code'>>) => Promise<void>;
   deleteTicket: (id: string) => Promise<void>;
   addMessage: (message: Omit<Message, 'id' | 'created_at'>) => Promise<void>;
   markTicketAsRead: (id: string) => Promise<void>;

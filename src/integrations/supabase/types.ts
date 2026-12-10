@@ -193,6 +193,7 @@ export type Database = {
           cancelled_at: string | null
           cancelled_by: string | null
           cancelled_by_name: string | null
+          code: string
           created_at: string
           end_time: string
           id: string
@@ -215,6 +216,7 @@ export type Database = {
           cancelled_at?: string | null
           cancelled_by?: string | null
           cancelled_by_name?: string | null
+          code: string
           created_at?: string
           end_time: string
           id?: string
@@ -236,6 +238,7 @@ export type Database = {
           cancelled_at?: string | null
           cancelled_by?: string | null
           cancelled_by_name?: string | null
+          code?: string
           created_at?: string
           end_time?: string
           id?: string
@@ -328,6 +331,25 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      record_code_counters: {
+        Row: {
+          kind: string
+          last_value: number
+          year: number
+        }
+        ComputedFields: never
+        Insert: {
+          kind: string
+          last_value: number
+          year: number
+        }
+        Update: {
+          kind?: string
+          last_value?: number
+          year?: number
+        }
+        Relationships: []
       }
       return_requests: {
         Row: {
@@ -477,6 +499,7 @@ export type Database = {
           assigned_admin_name: string | null
           attachment_url: string | null
           category: string
+          code: string
           created_at: string | null
           description: string | null
           id: string
@@ -498,6 +521,7 @@ export type Database = {
           assigned_admin_name?: string | null
           attachment_url?: string | null
           category?: string
+          code: string
           created_at?: string | null
           description?: string | null
           id?: string
@@ -518,6 +542,7 @@ export type Database = {
           assigned_admin_name?: string | null
           attachment_url?: string | null
           category?: string
+          code?: string
           created_at?: string | null
           description?: string | null
           id?: string
@@ -599,6 +624,10 @@ export type Database = {
       mark_admin_request_read: {
         Args: { _kind: string; _request_id: string }
         Returns: undefined
+      }
+      next_record_code: {
+        Args: { _kind: string; _year: number }
+        Returns: string
       }
       refresh_equipment_status: {
         Args: { _equipment_id: string }

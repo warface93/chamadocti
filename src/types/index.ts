@@ -26,6 +26,7 @@ export interface Sector {
 
 export interface Ticket {
   id: string;
+  code: string;
   title: string;
   description: string;
   category: TicketCategory;

@@ -6,6 +6,7 @@ import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { useTicketUnreadCount } from '@/hooks/useTicketUnread';
 import { useAuth } from '@/contexts/AuthContext';
+import RecordCode from '@/components/RecordCode';
 
 interface TicketCardProps {
   ticket: Ticket;

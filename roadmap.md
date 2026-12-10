@@ -1,3 +1,9 @@
+# Códigos únicos de chamados e reuniões
+- [x] Gerar códigos CH/RE anuais, únicos e imutáveis no banco; preencher registros antigos pelo ano de criação.
+- [ ] Exibir códigos nos cards e detalhes e incluí-los nas pesquisas de usuário e administrador sem remover filtros.
+- [ ] Incluir códigos nos relatórios e exportações XLSX/CSV e atualizar a base de conhecimento da IArpe.
+- [ ] Testar criação, concorrência, imutabilidade, registros antigos, permissões, pesquisa, exportação, responsividade e compilação.
+
 # Seleção de quantidades de equipamentos
 - [ ] Analisar reservas, disponibilidade e empréstimos atuais; adicionar dropdowns de quantidade na criação e edição sem campos numéricos manuais.
 - [ ] Persistir quantidades solicitadas e validar estoque atomicamente no banco, inclusive em solicitações simultâneas, sem alterar empréstimos/devoluções.

@@ -8,6 +8,7 @@ import TicketModal from '@/components/tickets/TicketModal';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Ticket } from '@/types';
+import { isRecordCodeSearch, matchesRecordCode, normalizeRecordSearch } from '@/lib/recordCode';
 import {
   FileText,
   FolderOpen,

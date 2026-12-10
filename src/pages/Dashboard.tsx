@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FileText, FolderOpen, Clock, CheckCircle, AlertTriangle, Search, ChevronLeft, ChevronRight, Hourglass } from 'lucide-react';
 import { Ticket } from '@/types';
+import { isRecordCodeSearch, matchesRecordCode, normalizeRecordSearch } from '@/lib/recordCode';
 
 const ITEMS_PER_PAGE = 15;
 
