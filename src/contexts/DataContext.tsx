@@ -399,7 +399,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const addTicket = async (ticketData: Omit<Ticket, 'id' | 'created_at' | 'updated_at'>) => {
+  const addTicket = async (ticketData: Omit<Ticket, 'id' | 'code' | 'created_at' | 'updated_at'>) => {
     try {
       const { error } = await supabase
         .from('tickets')

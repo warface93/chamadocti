@@ -99,6 +99,7 @@ const TicketCard = ({ ticket, user, onClick, isNewest }: TicketCardProps) => {
       </div>
 
       <div className="flex items-center gap-2 flex-wrap">
+        <RecordCode code={ticket.code} />
         <Badge variant="outline" className={cn('text-xs', statusStyles[ticket.status])}>
           {statusLabels[ticket.status]}
         </Badge>

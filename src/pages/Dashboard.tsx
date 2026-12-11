@@ -56,13 +56,16 @@ const Dashboard = () => {
 
   const filteredTickets = useMemo(() => {
     if (!isAdmin) return [];
+    const term = normalizeRecordSearch(search);
+    const codeSearch = isRecordCodeSearch(search, 'CH');
     const filtered = tickets.filter(ticket => {
       const userName = getUserById(ticket.user_id)?.name?.toLowerCase() || '';
-      const matchesSearch = userName.includes(search.toLowerCase()) ||
-                           ticket.title.toLowerCase().includes(search.toLowerCase()) ||
-                           (ticket.description?.toLowerCase().includes(search.toLowerCase()) ?? false);
-      const matchesStatus = statusFilter === 'all' || ticket.status === statusFilter;
-      const matchesCategory = categoryFilter === 'all' || ticket.category === categoryFilter;
+      const matchesSearch = !term || userName.includes(term) ||
+                           ticket.title.toLowerCase().includes(term) ||
+                           (ticket.description?.toLowerCase().includes(term) ?? false) ||
+                           matchesRecordCode(ticket.code, search);
+      const matchesStatus = codeSearch || statusFilter === 'all' || ticket.status === statusFilter;
+      const matchesCategory = codeSearch || categoryFilter === 'all' || ticket.category === categoryFilter;
       return matchesSearch && matchesStatus && matchesCategory;
     });
 
@@ -137,7 +140,7 @@ const Dashboard = () => {
           <div className="relative flex-1 max-w-sm">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
-              placeholder="Buscar por nome do usuário..."
+              placeholder="Buscar por usuário, título ou código CH..."
               value={search}
               onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
               className="pl-10 bg-secondary/50"

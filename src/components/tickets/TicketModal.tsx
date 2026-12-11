@@ -278,6 +278,7 @@ const TicketModal = ({ ticket, user, onClose }: TicketModalProps) => {
         <DialogHeader>
           <DialogTitle className="text-foreground flex flex-wrap items-center gap-3 break-words">
             {ticket.title}
+            <RecordCode code={ticket.code} />
             <Badge className={cn('text-xs', statusStyles[ticket.status])}>
               {statusLabels[ticket.status]}
             </Badge>

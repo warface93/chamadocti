@@ -15,6 +15,18 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { format, isToday, isThisMonth } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
+import { supabase } from '@/integrations/supabase/client';
+import RecordCode from '@/components/RecordCode';
+import { equipmentRequestLabel } from '@/lib/meetingOptions';
+import {
+  MEETING_EXPORT_HEADER,
+  TICKET_EXPORT_HEADER,
+  MeetingReportRecord,
+  downloadCsvFile,
+  downloadXlsxFile,
+  meetingExportValues,
+  ticketExportValues,
+} from '@/lib/reportExport';
 
 const STATUS_COLORS: Record<string, string> = {
   'Abertos': 'hsl(190, 95%, 50%)',
@@ -43,6 +55,8 @@ const STATUS_LABELS: Record<string, string> = {
 
 type DrilldownType = 'sector' | 'user' | 'category' | null;
 type TicketFilter = 'total' | 'month' | 'day' | 'year';
+type ExportKind = 'tickets' | 'meetings';
+type ExportFormat = 'csv' | 'xlsx';
 
 const RelatoriosSkeleton = () => (
   <div className="space-y-6">
@@ -69,6 +83,7 @@ const Relatorios = () => {
 
   // Export state
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
+  const [exportKind, setExportKind] = useState<ExportKind>('tickets');
   const [exportDay, setExportDay] = useState('');
   const [exportMonth, setExportMonth] = useState('todos');
   const [exportYear, setExportYear] = useState('todos');
@@ -173,7 +188,7 @@ const Relatorios = () => {
   const filterLabel = ticketFilter === 'total' ? 'Total' : ticketFilter === 'month' ? 'Este Mês' : ticketFilter === 'year' ? `Ano ${selectedYear}` : 'Hoje';
 
   // Export function with full data
-  const handleExport = (formatType: 'csv' | 'xlsx') => {
+  const handleExport = async (formatType: ExportFormat) => {
     let filtered = [...tickets];
     if (exportYear !== 'todos') filtered = filtered.filter(t => new Date(t.created_at).getFullYear().toString() === exportYear);
     if (exportMonth !== 'todos') filtered = filtered.filter(t => (new Date(t.created_at).getMonth() + 1).toString().padStart(2, '0') === exportMonth);
@@ -274,24 +289,19 @@ const Relatorios = () => {
       Object.entries(userRatingMap).forEach(([k, v]) => lines.push(`${k},${(v.total / v.count).toFixed(1)},${v.count}`));
       lines.push('');
       lines.push('=== LISTA DE CHAMADOS ===');
-      lines.push('Nº,Título,Categoria,Descrição,Status,Data Abertura,Data Atualização,Solicitante,Avaliação');
+      lines.push(TICKET_EXPORT_HEADER.join(','));
       filtered.forEach((t, i) => {
-        const vals = [
-          i + 1, t.title, CATEGORY_LABELS[t.category] || t.category,
-          t.description || '', STATUS_LABELS[t.status] || t.status,
-          format(new Date(t.created_at), 'dd/MM/yyyy HH:mm'),
-          format(new Date(t.updated_at), 'dd/MM/yyyy HH:mm'),
+        const vals = ticketExportValues(
+          t,
+          i,
+          CATEGORY_LABELS[t.category] || t.category,
+          STATUS_LABELS[t.status] || t.status,
           getUserById(t.user_id)?.name || 'Desconhecido',
-          t.rating ? `${t.rating} estrelas` : 'Sem avaliação',
-        ];
+        );
         lines.push(vals.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
       });
 
-      const csv = lines.join('\n');
-      const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a'); a.href = url; a.download = `relatorio_chamados_${format(new Date(), 'yyyyMMdd')}.csv`; a.click();
-      URL.revokeObjectURL(url);
+      downloadCsvFile(`relatorio_chamados_${format(new Date(), 'yyyyMMdd')}.csv`, lines);
     } else {
       // Excel format using TSV with multiple sections
       const lines: string[] = [];
@@ -328,26 +338,95 @@ const Relatorios = () => {
       Object.entries(userRatingMap).forEach(([k, v]) => lines.push(`${k}\t${(v.total / v.count).toFixed(1)}\t${v.count}`));
       lines.push('');
       lines.push('=== LISTA DE CHAMADOS ===');
-      lines.push('Nº\tTítulo\tCategoria\tDescrição\tStatus\tData Abertura\tData Atualização\tSolicitante\tAvaliação');
+      lines.push(TICKET_EXPORT_HEADER.join('\t'));
       filtered.forEach((t, i) => {
-        lines.push([
-          i + 1, t.title, CATEGORY_LABELS[t.category] || t.category,
-          t.description || '', STATUS_LABELS[t.status] || t.status,
-          format(new Date(t.created_at), 'dd/MM/yyyy HH:mm'),
-          format(new Date(t.updated_at), 'dd/MM/yyyy HH:mm'),
+        lines.push(ticketExportValues(
+          t,
+          i,
+          CATEGORY_LABELS[t.category] || t.category,
+          STATUS_LABELS[t.status] || t.status,
           getUserById(t.user_id)?.name || 'Desconhecido',
-          t.rating ? `${t.rating} estrelas` : 'Sem avaliação',
-        ].join('\t'));
+        ).join('\t'));
       });
 
-      const tsv = lines.join('\n');
-      const blob = new Blob(['\ufeff' + tsv], { type: 'application/vnd.ms-excel;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a'); a.href = url; a.download = `relatorio_chamados_${format(new Date(), 'yyyyMMdd')}.xls`; a.click();
-      URL.revokeObjectURL(url);
+      await downloadXlsxFile(
+        `relatorio_chamados_${format(new Date(), 'yyyyMMdd')}.xlsx`,
+        lines.map(line => line.split('\t')),
+      );
     }
     setExportDialogOpen(false);
     toast.success('Relatório exportado com sucesso!');
+  };
+
+  const handleMeetingExport = async (formatType: ExportFormat) => {
+    const [{ data: meetingData, error: meetingError }, { data: equipmentData, error: equipmentError }] = await Promise.all([
+      supabase.from('meetings').select('*').order('created_at', { ascending: false }),
+      supabase.from('meeting_equipment').select('meeting_id, equipment, quantity'),
+    ]);
+    if (meetingError) throw meetingError;
+    if (equipmentError) throw equipmentError;
+
+    const filtered = (meetingData || []).filter(meeting => {
+      const [year, month, day] = meeting.meeting_date.split('-');
+      if (exportYear !== 'todos' && year !== exportYear) return false;
+      if (exportMonth !== 'todos' && month !== exportMonth) return false;
+      if (exportDay && day !== exportDay.padStart(2, '0')) return false;
+      return true;
+    });
+    if (filtered.length === 0) {
+      toast.error('Nenhuma reunião encontrada para o período selecionado.');
+      return;
+    }
+
+    const equipmentMap = new Map<string, string[]>();
+    (equipmentData || []).forEach(item => {
+      const current = equipmentMap.get(item.meeting_id) || [];
+      current.push(equipmentRequestLabel(item.equipment, item.quantity ?? 1));
+      equipmentMap.set(item.meeting_id, current);
+    });
+    const statusCounts: Record<string, number> = {};
+    filtered.forEach(meeting => { statusCounts[meeting.status] = (statusCounts[meeting.status] || 0) + 1; });
+
+    const rows: Array<Array<string | number>> = [
+      ['=== RESUMO DE REUNIÕES ==='],
+      ['Gerado em', format(new Date(), 'dd/MM/yyyy HH:mm')],
+      ['Total de Reuniões', filtered.length],
+      ['Filtro de dia', exportDay || 'Todos'],
+      ['Filtro de mês', exportMonth === 'todos' ? 'Todos' : exportMonth],
+      ['Filtro de ano', exportYear === 'todos' ? 'Todos' : exportYear],
+      [],
+      ['=== REUNIÕES POR STATUS ==='],
+      ['Status interno', 'Quantidade'],
+      ...Object.entries(statusCounts),
+      [],
+      ['=== LISTA DE REUNIÕES ==='],
+      MEETING_EXPORT_HEADER,
+      ...filtered.map(meeting => meetingExportValues(
+        { ...meeting, equipment: equipmentMap.get(meeting.id) || [] } as MeetingReportRecord,
+        getUserById(meeting.user_id)?.name || 'Desconhecido',
+      )),
+    ];
+    const dateSuffix = format(new Date(), 'yyyyMMdd');
+    if (formatType === 'csv') {
+      downloadCsvFile(
+        `relatorio_reunioes_${dateSuffix}.csv`,
+        rows.map(row => row.map(value => `"${String(value ?? '').replace(/"/g, '""')}"`).join(',')),
+      );
+    } else {
+      await downloadXlsxFile(`relatorio_reunioes_${dateSuffix}.xlsx`, rows);
+    }
+    setExportDialogOpen(false);
+    toast.success('Relatório de reuniões exportado com sucesso!');
+  };
+
+  const handleExportSelected = async (formatType: ExportFormat) => {
+    try {
+      if (exportKind === 'tickets') await handleExport(formatType);
+      else await handleMeetingExport(formatType);
+    } catch (error) {
+      console.error('Erro ao exportar relatório:', error);
+      toast.error('Não foi possível gerar o relatório. Tente novamente.');
+    }
   };
 
   const months = Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1).padStart(2, '0'), label: format(new Date(2024, i, 1), 'MMMM', { locale: ptBR }) }));
@@ -401,10 +480,20 @@ const Relatorios = () => {
 
         <div className="bg-card rounded-xl p-4 md:p-6 border border-border glow-card flex flex-col justify-center">
           <h2 className="text-base md:text-lg font-semibold text-foreground mb-4">Exportar Relatório</h2>
-          <Button variant="glow" onClick={() => setExportDialogOpen(true)}>
+          <Button variant="glow" onClick={() => { setExportKind('tickets'); setExportDialogOpen(true); }}>
             <Download className="w-4 h-4 mr-2" /> Baixar relatório de chamados
           </Button>
         </div>
+      </div>
+
+      <div className="bg-card rounded-xl p-4 md:p-6 border border-border glow-card flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <h2 className="text-base md:text-lg font-semibold text-foreground">Relatório de reuniões</h2>
+          <p className="text-sm text-muted-foreground">Exporte as reuniões com seus códigos RE, horários, locais, solicitantes e equipamentos.</p>
+        </div>
+        <Button variant="outline" onClick={() => { setExportKind('meetings'); setExportDialogOpen(true); }}>
+          <Download className="w-4 h-4 mr-2" /> Baixar relatório de reuniões
+        </Button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
@@ -557,8 +646,11 @@ const Relatorios = () => {
                   const ticketUser = getUserById(ticket.user_id);
                   return (
                     <div key={ticket.id} className="p-4 rounded-lg bg-secondary/30 border border-border">
-                      <div className="flex items-start justify-between mb-2">
-                        <h4 className="font-medium text-foreground">{ticket.title}</h4>
+                      <div className="flex items-start justify-between mb-2 gap-2">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                          <h4 className="font-medium text-foreground">{ticket.title}</h4>
+                          <RecordCode code={ticket.code} />
+                        </div>
                         <div className="flex items-center gap-1">
                           {[1, 2, 3, 4, 5].map((value) => (
                             <Star key={value} className={cn('w-4 h-4', (ticket.rating || 0) >= value ? 'fill-warning text-warning' : 'text-muted-foreground')} />
@@ -583,8 +675,12 @@ const Relatorios = () => {
       <Dialog open={exportDialogOpen} onOpenChange={setExportDialogOpen}>
         <DialogContent className="bg-card border-border max-w-md">
           <DialogHeader>
-            <DialogTitle>Exportar Relatório de Chamados</DialogTitle>
-            <DialogDescription>O relatório será gerado com base nos filtros aplicados. Inclui resumo geral, métricas, rankings e lista completa de chamados.</DialogDescription>
+            <DialogTitle>Exportar Relatório de {exportKind === 'tickets' ? 'Chamados' : 'Reuniões'}</DialogTitle>
+            <DialogDescription>
+              {exportKind === 'tickets'
+                ? 'Inclui os códigos CH, resumo geral, métricas, rankings e a lista completa dos chamados filtrados.'
+                : 'Inclui os códigos RE e a lista completa das reuniões filtradas pela data.'}
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="grid grid-cols-3 gap-3">
@@ -614,10 +710,10 @@ const Relatorios = () => {
               </div>
             </div>
             <div className="flex gap-3">
-              <Button variant="glow" className="flex-1" onClick={() => handleExport('xlsx')}>
-                <Download className="w-4 h-4 mr-2" /> Excel (.xls)
+              <Button variant="glow" className="flex-1" onClick={() => void handleExportSelected('xlsx')}>
+                <Download className="w-4 h-4 mr-2" /> Excel (.xlsx)
               </Button>
-              <Button variant="outline" className="flex-1" onClick={() => handleExport('csv')}>
+              <Button variant="outline" className="flex-1" onClick={() => void handleExportSelected('csv')}>
                 <Download className="w-4 h-4 mr-2" /> CSV (.csv)
               </Button>
             </div>

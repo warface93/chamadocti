@@ -25,6 +25,8 @@ import MeetingLoans from './MeetingLoans';
 import MeetingEditExtras from './MeetingEditExtras';
 import EquipmentQuantitySelect from './EquipmentQuantitySelect';
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel } from '@/components/ui/alert-dialog';
+import RecordCode from '@/components/RecordCode';
+import { matchesRecordCode, normalizeRecordSearch } from '@/lib/recordCode';
 
 const LOCATIONS = ['3° Andar', '2° Andar', 'Auditório', 'Outro Local'];
 const FIXED_LOCATIONS = ['3° Andar', '2° Andar', 'Auditório'];
@@ -50,6 +52,7 @@ interface ExistingMeeting {
 
 interface UserMeeting {
   id: string;
+  code: string;
   meeting_date: string;
   start_time: string;
   end_time: string;
@@ -554,9 +557,17 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
   const effectiveStartForDisplay = getEffectiveTime(startTime, customStartTime);
   const effectiveEndForDisplay = getEffectiveTime(endTime, customEndTime);
 
+  const matchesMeetingSearch = (meeting: UserMeeting) => {
+    const term = normalizeRecordSearch(historySearch);
+    return !term || (meeting.theme || '').toLowerCase().includes(term) || matchesRecordCode(meeting.code, historySearch);
+  };
+  const visibleMyMeetings = myMeetings.filter(matchesMeetingSearch);
+  const visibleMyAwaiting = myAwaiting.filter(matchesMeetingSearch);
+  const filteredHistory = myHistory.filter(matchesMeetingSearch);
+
   // Pagination for my meetings
-  const myMeetingsTotalPages = Math.max(1, Math.ceil(myMeetings.length / USER_ITEMS_PER_PAGE));
-  const myMeetingsPaginated = myMeetings.slice((myMeetingsPage - 1) * USER_ITEMS_PER_PAGE, myMeetingsPage * USER_ITEMS_PER_PAGE);
+  const myMeetingsTotalPages = Math.max(1, Math.ceil(visibleMyMeetings.length / USER_ITEMS_PER_PAGE));
+  const myMeetingsPaginated = visibleMyMeetings.slice((myMeetingsPage - 1) * USER_ITEMS_PER_PAGE, myMeetingsPage * USER_ITEMS_PER_PAGE);
 
   return (
     <div className="space-y-6">
@@ -727,8 +738,17 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
       {/* My meetings list */}
       <div className="space-y-4">
         <h2 className="text-lg font-semibold text-foreground">Minhas Solicitações</h2>
-        {myMeetings.length === 0 ? (
-          <p className="text-muted-foreground text-sm">Nenhuma solicitação encontrada.</p>
+        <div className="relative max-w-md">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <Input
+            value={historySearch}
+            onChange={(e) => { setHistorySearch(e.target.value); setHistoryPage(1); setMyMeetingsPage(1); }}
+            placeholder="Buscar por tema ou código RE..."
+            className="pl-9"
+          />
+        </div>
+        {visibleMyMeetings.length === 0 ? (
+          <p className="text-muted-foreground text-sm">{historySearch ? 'Nenhuma reunião encontrada para esta busca.' : 'Nenhuma solicitação encontrada.'}</p>
         ) : (
           <>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -744,6 +764,7 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
                         </span>
                         <Badge variant="default">Reservado</Badge>
                       </div>
+                      <RecordCode code={m.code} />
                       {m.other_description && <p className="text-sm text-muted-foreground break-words">Local: {m.other_description}</p>}
                       {m.theme && <p className="text-xs text-primary font-medium">Tema: {m.theme}</p>}
                       <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
@@ -786,20 +807,21 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
       </div>
 
       {/* Awaiting return meetings */}
-      {myAwaiting.length > 0 && (
+      {visibleMyAwaiting.length > 0 && (
         <div className="space-y-4">
           <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
             <AlertTriangle className="w-5 h-5 text-warning" />
             Reuniões Finalizadas em Aguardo
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {myAwaiting.map(m => (
+            {visibleMyAwaiting.map(m => (
               <Card key={m.id} onClick={() => setDetailMeeting(m)} className="border-border bg-warning/5 border-warning/30 cursor-pointer">
                 <CardContent className="p-4 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-medium text-foreground">{format(new Date(m.meeting_date + 'T00:00:00'), 'dd/MM/yyyy')}</span>
                     <Badge variant="secondary" className="bg-warning/20 text-warning">Aguardando Devolução</Badge>
                   </div>
+                  <RecordCode code={m.code} />
                   {m.theme && <p className="text-xs text-primary font-medium">Tema: {m.theme}</p>}
                   <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
                     <span className="flex items-center gap-1"><Clock className="w-3 h-3 text-muted-foreground" /> {m.start_time} - {m.end_time}</span>
@@ -817,9 +839,6 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
 
       {/* Finalized meetings history */}
       {myHistory.length > 0 && (() => {
-        const filteredHistory = historySearch.trim()
-          ? myHistory.filter(m => (m.theme || '').toLowerCase().includes(historySearch.trim().toLowerCase()))
-          : myHistory;
         const historyTotalPages = Math.max(1, Math.ceil(filteredHistory.length / HISTORY_PER_PAGE));
         const safeHistoryPage = Math.min(historyPage, historyTotalPages);
         const paginatedHistory = filteredHistory.slice((safeHistoryPage - 1) * HISTORY_PER_PAGE, safeHistoryPage * HISTORY_PER_PAGE);
@@ -829,17 +848,8 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
               <History className="w-5 h-5 text-muted-foreground" />
               Reuniões Finalizadas ({myHistory.length})
             </h2>
-            <div className="relative max-w-md">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input
-                value={historySearch}
-                onChange={(e) => { setHistorySearch(e.target.value); setHistoryPage(1); }}
-                placeholder="Buscar reunião pelo tema..."
-                className="pl-9"
-              />
-            </div>
             {filteredHistory.length === 0 ? (
-              <p className="text-muted-foreground text-sm">Nenhuma reunião encontrada para este tema</p>
+              <p className="text-muted-foreground text-sm">Nenhuma reunião encontrada para esta busca</p>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {paginatedHistory.map(m => (
@@ -849,6 +859,7 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
                         <span className="text-sm font-medium text-foreground">{format(new Date(m.meeting_date + 'T00:00:00'), 'dd/MM/yyyy')}</span>
                         <Badge variant={m.status === 'cancelada' ? 'destructive' : 'secondary'}>{m.status === 'cancelada' ? 'Cancelada' : 'Devolvido'}</Badge>
                       </div>
+                      <RecordCode code={m.code} />
                       {m.other_description && <p className="text-sm text-muted-foreground break-words">Local: {m.other_description}</p>}
                       {m.theme && <p className="text-xs text-primary font-medium">Tema: {m.theme}</p>}
                       <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
@@ -897,6 +908,7 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
                       </span>
                       <Badge variant="default">Reservado</Badge>
                     </div>
+                    <RecordCode code={m.code} />
                     {m.theme && <p className="text-xs text-primary font-medium">Tema: {m.theme}</p>}
                     <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
                       <span className="flex items-center gap-1"><Clock className="w-3 h-3 text-muted-foreground" /> {m.start_time} - {m.end_time}</span>
@@ -917,7 +929,7 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
 
       <Dialog open={!!detailMeeting} onOpenChange={open => { if (!open) setDetailMeeting(null); }}>
         <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>Detalhes da Reunião</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle className="flex flex-wrap items-center gap-2">Detalhes da Reunião <RecordCode code={detailMeeting?.code} /></DialogTitle></DialogHeader>
           {detailMeeting && <div className="space-y-4 text-sm">
             <Badge>{detailMeeting.status === 'em_uso' ? 'Reservado' : detailMeeting.status === 'cancelada' ? 'Cancelada' : detailMeeting.status === 'finalizado' ? 'Aguardando Devolução' : 'Devolvido'}</Badge>
             <p>Tema: {detailMeeting.theme}</p>
@@ -949,7 +961,7 @@ const ReuniaoUsuario = ({ formOnly = false }: { formOnly?: boolean }) => {
       {/* Edit Dialog */}
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
         <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>Editar Reunião</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle className="flex flex-wrap items-center gap-2">Editar Reunião <RecordCode code={editingMeeting?.code} /></DialogTitle></DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
               <Label>Data</Label>

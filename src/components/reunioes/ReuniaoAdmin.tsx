@@ -27,9 +27,12 @@ import { useEquipmentAvailability } from '@/hooks/useEquipmentAvailability';
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel } from '@/components/ui/alert-dialog';
 import { locationDescription } from '@/lib/meetingOptions';
 import { ADMIN_TIME_SLOTS, canScheduleHours, violatesMinAdvance, isPastTime, needsExceptionalJustification } from '@/lib/meetingTime';
+import RecordCode from '@/components/RecordCode';
+import { isRecordCodeSearch, matchesRecordCode } from '@/lib/recordCode';
 
 interface MeetingWithDetails {
   id: string;
+  code: string;
   user_id: string;
   meeting_date: string;
   start_time: string;
@@ -223,13 +226,14 @@ const ReuniaoAdmin = () => {
   };
 
   const filteredMeetings = meetings.filter(m => {
+    if (isRecordCodeSearch(searchTheme, 'RE')) return matchesRecordCode(m.code, searchTheme);
     if (filter === 'cancelada' && m.status !== 'cancelada') return false;
     if (filter === 'em_uso' && m.status !== 'em_uso') return false;
     if (filter === 'devolvido' && m.status !== 'devolvido') return false;
     if (filter === 'finalizado' && m.status !== 'finalizado') return false;
     if (searchDate && m.meeting_date !== searchDate) return false;
     if (searchLocation !== 'all' && m.location !== searchLocation) return false;
-    if (searchTheme && !(m.theme || '').toLowerCase().includes(searchTheme.toLowerCase())) return false;
+    if (searchTheme && !(m.theme || '').toLowerCase().includes(searchTheme.trim().toLowerCase())) return false;
     return true;
   });
 
@@ -463,7 +467,7 @@ const ReuniaoAdmin = () => {
           </Select>
           <div className="relative flex-1 max-w-sm">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input placeholder="Buscar por tema..." value={searchTheme} onChange={(e) => { setSearchTheme(e.target.value); setCurrentPage(1); }} className="pl-10 bg-secondary/50" />
+            <Input placeholder="Buscar por tema ou código RE..." value={searchTheme} onChange={(e) => { setSearchTheme(e.target.value); setCurrentPage(1); }} className="pl-10 bg-secondary/50" />
           </div>
         </div>
       </div>
@@ -499,6 +503,7 @@ const ReuniaoAdmin = () => {
                         {isFinalized ? 'Finalizada' : m.status === 'em_uso' ? 'Reservado' : m.status === 'cancelada' ? 'Cancelada' : 'Devolvido'}
                       </Badge>
                     </div>
+                    <RecordCode code={m.code} />
                     {pendingByMeeting(m.id).length > 0 && (
                       <Badge variant="destructive" className="animate-pulse">Devolução pendente • {pendingByMeeting(m.id).reduce((s, r) => s + r.quantity, 0)} un. ({pendingByMeeting(m.id).map(r => r.equipment_label).join(', ')})</Badge>
                     )}
@@ -550,7 +555,7 @@ const ReuniaoAdmin = () => {
       {/* Detail dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>Detalhes da Reunião</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle className="flex flex-wrap items-center gap-2">Detalhes da Reunião <RecordCode code={selectedMeeting?.code} /></DialogTitle></DialogHeader>
           {selectedMeeting && (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3 text-sm">
@@ -676,7 +681,7 @@ const ReuniaoAdmin = () => {
       {/* Edit Dialog */}
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
         <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>Editar Reunião</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle className="flex flex-wrap items-center gap-2">Editar Reunião <RecordCode code={editingMeeting?.code} /></DialogTitle></DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
               <Label>Data</Label>

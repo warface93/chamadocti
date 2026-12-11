@@ -50,11 +50,12 @@ const MeusChamados = () => {
   }), [myTickets]);
 
   const filteredTickets = useMemo(() => {
-    const term = search.trim().toLowerCase();
+    const term = normalizeRecordSearch(search);
+    const codeSearch = isRecordCodeSearch(search, 'CH');
     return myTickets
       .filter((t) => {
-        const matchesStatus = statusFilter === 'all' || t.status === statusFilter;
-        const matchesCategory = categoryFilter === 'all' || t.category === categoryFilter;
+        const matchesStatus = codeSearch || statusFilter === 'all' || t.status === statusFilter;
+        const matchesCategory = codeSearch || categoryFilter === 'all' || t.category === categoryFilter;
         const responsible = (t.assigned_admin_name || (t as any).status_changed_by || '').toLowerCase();
         const matchesSearch =
           !term ||
@@ -62,7 +63,8 @@ const MeusChamados = () => {
           (t.description?.toLowerCase().includes(term) ?? false) ||
           t.category.toLowerCase().includes(term) ||
           (t.category === 'conta' && 'login/senha'.includes(term)) ||
-          responsible.includes(term);
+          responsible.includes(term) ||
+          matchesRecordCode(t.code, search);
         return matchesStatus && matchesCategory && matchesSearch;
       })
       .sort((a, b) => {
@@ -113,7 +115,7 @@ const MeusChamados = () => {
           <div className="relative flex-1 max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
-              placeholder="Pesquisar chamados..."
+              placeholder="Pesquisar por título, descrição ou código CH..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="pl-10 bg-secondary/50"
